@@ -17,13 +17,17 @@
                 "editor.semanticHighlighting.enabled": true,
                 "editor.stickyScroll.defaultModel": "foldingProviderModel",
                 "editor.suggest.insertMode": "replace",
-                "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+                "editor.defaultFormatter": "STMicroelectronics.stm32cube-ide-clangd",
+                "editor.tabSize": 2,
+                "editor.insertSpaces": true,
         },
         "[cpp]": {
                 "editor.wordBasedSuggestions": "off",
                 "editor.semanticHighlighting.enabled": true,
                 "editor.stickyScroll.defaultModel": "foldingProviderModel",
                 "editor.suggest.insertMode": "replace",
-                "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+                "editor.defaultFormatter": "STMicroelectronics.stm32cube-ide-clangd",
+                "editor.tabSize": 2,
+                "editor.insertSpaces": true,
         }
 }
