@@ -48,13 +48,12 @@ target_link_directories(
 # Add sources to executable
 target_sources(
   ${CMAKE_PROJECT_NAME} PRIVATE # Add user sources here
-                                ${CMAKE_CURRENT_SOURCE_DIR}/src/app.cpp)
+                                ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/App.cpp)
 
 # Add include paths
 target_include_directories(
   ${CMAKE_PROJECT_NAME} PRIVATE # Add user defined include paths
-                                ${CMAKE_CURRENT_SOURCE_DIR}/src)
-
+                                ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc)
 # Add project symbols (macros)
 target_compile_definitions(
   ${CMAKE_PROJECT_NAME} PRIVATE # Add user defined symbols
@@ -67,3 +66,5 @@ list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 target_link_libraries(
   ${CMAKE_PROJECT_NAME} stm32cubemx # Add user defined libraries
 )
+# printf使いたい
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "-u" "_printf_float")
