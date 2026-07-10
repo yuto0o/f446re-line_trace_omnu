@@ -64,20 +64,20 @@ const float MOTOR_LINEAR_SCALE = STEPS_PER_REV / (M_PI_F * WHEEL_DIAMETER);
 const float MOTOR_ROTATION_SCALE = WHEEL_DISTANCE * MOTOR_LINEAR_SCALE;
 
 // --- 速度・PIDパラメータ ---
-const float MAX_SPEED = 120.0f;
+const float MAX_SPEED = 130.0f;
 const float MIN_SPEED = 10.0f;
 
-const float KP = 0.8f;
+const float KP = 0.9f;
 const float KI = 0.17f;
 const float KD = 0.1f;
 const float I_THRESHOLD = 0.0f;
 
 const float SPEED_KP = 0.05f;
 const float SPEED_KI = 0.0f;
-const float SPEED_KD = 0.02f;
+const float SPEED_KD = 0.04f;
 
 const float DT_SECONDS = 0.01f; // 10ms
-const float SPIN_OMEGA = 2.0f;
+const float SPIN_OMEGA = 2.2f;
 const float HEADING_BLEND = 0.249f;
 const float FORCE_LEFT_SPEED = 2.0943951f;
 
