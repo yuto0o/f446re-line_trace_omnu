@@ -1,18 +1,16 @@
 #include "App.hpp"
-#include "main.h" // CubeMXが生成するメインヘッダ（GPIOや各種構造体の定義が含まれる）
+#include "main.h"
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
 
-// CubeMXで生成されたextern宣言（環境に合わせてmain.h等で定義されているものを流用）
 extern ADC_HandleTypeDef hadc1;
-extern TIM_HandleTypeDef htim3; // モーター1用タイマー (例)
-extern TIM_HandleTypeDef htim4; // モーター2用タイマー (例)
-extern TIM_HandleTypeDef htim1; // モーター3用タイマー (例)
+extern TIM_HandleTypeDef htim3; // モーター1用タイマー
+extern TIM_HandleTypeDef htim4; // モーター2用タイマー
+extern TIM_HandleTypeDef htim1; // モーター3用タイマー
 extern UART_HandleTypeDef huart2;
 
-// printfの共通関数が未定義の場合は、ここで簡易的に定義するか、既存のRetarget機能を使用してください。
-// 今回は動作を明確にするため、内部で使用するシリアル出力関数を定義します。
+// printfの代わりにUARTで出力する関数
 void SerialPrint(const char *fmt, ...) {
   char buf[128];
   va_list args;
@@ -22,9 +20,8 @@ void SerialPrint(const char *fmt, ...) {
   HAL_UART_Transmit(&huart2, (uint8_t *)buf, len, HAL_MAX_DELAY);
 }
 
+// パラメータやピンの設定など
 namespace {
-// --- ユーザー設定：ピン・タイマーマッピング ---
-// ご自身のCubeMXの設定に合わせて、ポート・ピン・タイマーチャンネルを書き換えてください。
 struct MotorHardware {
   TIM_HandleTypeDef *htim;
   uint32_t channel;
@@ -38,51 +35,68 @@ const MotorHardware MOTORS[] = {
     {&htim1, TIM_CHANNEL_2, M3_DIR_GPIO_Port, M3_DIR_Pin}  // モーター3
 };
 
-// タイマーのカウント周波数 (例: インプットクロックが84MHzで、PSC=83の場合、1MHz
-// = 1,000,000Hz) ご自身のCubeMXのClock ConfigurationおよびTimer
-// Prescalerに合わせて設定してください。
+// タイマーのカウント周波数
+// 1MHz=1,000,000Hz
+// PSC=83でcubemx設定済みなので、84MHz/(83+1)=1MHz
 const uint32_t TIMER_CLOCK_HZ = 1000000;
 
 const int SENSOR_COUNT = 6;
-// STM32のADCは12bit（0〜4095）です。Arduino(10bit:
-// 0〜1023)の閾値500は、12bit換算で約2000になります。
+// STM32のADCは12bit（0〜4095）
+// 真ん中の2000で白黒の閾値にする
 const uint16_t SENSOR_RAW_THRESHOLD = 2000;
 const bool SENSOR_BLACK_HIGH = false;
 
-// DMA用バッファ (ADCのスキャン結果が自動的にここに格納され続ける)
-// uint16_t adc_buffer[SENSOR_COUNT];
+// DMA用バッファ (ADCのセンサスキャン結果が自動的にここに格納され続ける)
+
 volatile uint16_t adc_buffer[SENSOR_COUNT];
 
-// --- 機体パラメータ ---
+// 機体パラメータ
+// センサ位置（中心からの半径）
 const float SENSOR_RADIUS = 70.0f;
+// オムニホイール位置（中心からの半径）
 const float WHEEL_DISTANCE = 120.0f;
+// オムニ直径
 const float WHEEL_DIAMETER = 48.0f;
+// モーター1回転あたりのステップ数（マイクロステップ込み1/16にして脱調を防ぐ）
 const float STEPS_PER_REV = 3200.0f;
 
 const float M_PI_F = 3.14159265f;
+// モーターのステップ数を、ロボットの直進距離に換算するための係数
 const float MOTOR_LINEAR_SCALE = STEPS_PER_REV / (M_PI_F * WHEEL_DIAMETER);
+// モーターのステップ数を、ロボットの旋回角度に換算するための係数
 const float MOTOR_ROTATION_SCALE = WHEEL_DISTANCE * MOTOR_LINEAR_SCALE;
 
-// --- 速度・PIDパラメータ ---
+// 速度・PIDパラメータ
+// これ以上に設定すると、制御不能になりやすい
 const float MAX_SPEED = 120.0f;
 const float MIN_SPEED = 10.0f;
 
+// 横ずれ補正用PIDパラメータ
 const float KP = 0.8f;
 const float KI = 0.17f;
 const float KD = 0.05f;
+
+// 積分の開始閾値（ライン中心からの偏差がこの値を超えたら積分を開始する）
 const float I_THRESHOLD = 0.0f;
 
+// ライン中心からの偏差が大きいときに、速度を落として安定させるためのPIDパラメータ
 const float SPEED_KP = 0.05f;
 const float SPEED_KI = 0.0f;
 const float SPEED_KD = 0.04f;
 
+// 制御周期
 const float DT_SECONDS = 0.01f; // 10ms
+// 自転の角速度（ラジアン/秒）
 const float SPIN_OMEGA = 2.2f;
+// 進行方向ベクトル補正係数
 const float HEADING_BLEND = 0.249f;
+// センサのロスト時に、強制的に左旋回させる角速度（ラジアン/秒）
 const float FORCE_LEFT_SPEED = 2.0943951f;
 
+// センサのロスト判定までのステップ数（10ms周期なので、33ステップ=0.33秒）
 const int LOST_THRESHOLD_STEPS = 33;
 const float LINE_DEG_TO_RAD = M_PI_F / 180.0f;
+// センサの配置角度
 const float SENSOR_ANGLES_DEG[] = {60.0f, 0.0f, 300.0f, 240.0f, 180.0f, 120.0f};
 
 struct Vec2 {
@@ -115,6 +129,7 @@ public:
         err_integral(0.0f), prev_abs_err(0.0f), abs_err_integral(0.0f),
         front_lost_steps(0) {}
 
+  // 進行方向ベクトルを更新し、モーター出力を計算する
   ControllerOutput update(const int active_sensor_indices[], int active_count,
                           float dt_seconds) {
     rotateMemory(-SPIN_OMEGA * dt_seconds);
@@ -146,7 +161,7 @@ public:
     if (length(target_heading) > 0.001f) {
       target_heading = normalize(target_heading);
     }
-
+    // 強制左旋回のフラグを初期化
     bool is_force_left = false;
     if (front_lost_steps >= LOST_THRESHOLD_STEPS) {
       rotateLocalHeading(FORCE_LEFT_SPEED * dt_seconds);
@@ -155,7 +170,7 @@ public:
       local_heading = normalize(add(scale(local_heading, 1.0f - HEADING_BLEND),
                                     scale(target_heading, HEADING_BLEND)));
     }
-
+    // ローカル座標系の進行方向の法線べクトルを計算
     Vec2 lateral_dir{-local_heading.y, local_heading.x};
     float err_val = prev_err;
     if (active_position_count > 0) {
@@ -250,7 +265,7 @@ private:
     return Vec2{static_cast<float>(SENSOR_RADIUS * cosf(angle_rad)),
                 static_cast<float>(SENSOR_RADIUS * sinf(angle_rad))};
   }
-
+  // 自転分の角度を考慮して、ローカル座標系のベクトルを回転させる
   void rotateMemory(float angle_rad) {
     local_heading = rotateVec(local_heading, angle_rad);
     latest_front_local = rotateVec(latest_front_local, angle_rad);
@@ -276,7 +291,7 @@ void setSingleMotorSpeed(const MotorHardware &motor, float speed) {
     return;
   }
 
-  // 1. 方向(DIR)ピンの設定
+  //  方向(DIR)ピンの設定
   if (speed >= 0.0f) {
     HAL_GPIO_WritePin(motor.dir_port, motor.dir_pin, GPIO_PIN_SET);
   } else {
@@ -284,12 +299,12 @@ void setSingleMotorSpeed(const MotorHardware &motor, float speed) {
     speed = -speed; // 周波数計算のために絶対値にする
   }
 
-  // 2. ARRレジスタの計算と反映
+  //  ARRレジスタの計算と反映
   // 周波数 f = speed (steps/s)
   // ARR = (Timer_Clock / f) - 1
   uint32_t arr = (TIMER_CLOCK_HZ / static_cast<uint32_t>(speed)) - 1;
 
-  // 16bitタイマーのオーバーフロー対策 (最大65535)
+  // 16bitタイマーのオーバーフロー対策
   if (arr > 65535)
     arr = 65535;
   if (arr < 1)
@@ -310,13 +325,7 @@ int readActiveSensors(int active_sensor_indices[]) {
   for (int i = 0; i < SENSOR_COUNT; ++i) {
     // DMAによって自動更新されているバッファから生値を取得
     uint16_t raw = adc_buffer[i];
-    // bool is_active = false;
 
-    // if (SENSOR_BLACK_HIGH) {
-    //   is_active = (raw < SENSOR_RAW_THRESHOLD);
-    // } else {
-    //   is_active = (raw >= SENSOR_RAW_THRESHOLD);
-    // }
     bool is_active = (raw < SENSOR_RAW_THRESHOLD);
 
     if (is_active) {
@@ -326,21 +335,6 @@ int readActiveSensors(int active_sensor_indices[]) {
   return active_count;
 }
 
-// void moveOmni(float x, float y, float w) {
-//   float motor_x = x * MOTOR_LINEAR_SCALE;
-//   float motor_y = y * MOTOR_LINEAR_SCALE;
-//   float motor_w = w * MOTOR_ROTATION_SCALE;
-
-//   float speed_1 = -motor_x + motor_w;
-//   float speed_2 = 0.5f * motor_x + 0.866025f * motor_y + motor_w;
-//   float speed_3 = 0.5f * motor_x - 0.866025f * motor_y + motor_w;
-
-//   current_speed_m1 = speed_1; // デバッグ用退避
-
-//   setSingleMotorSpeed(MOTORS[0], speed_1);
-//   setSingleMotorSpeed(MOTORS[1], speed_2);
-//   setSingleMotorSpeed(MOTORS[2], speed_3);
-// }
 const float MAX_ACCEL_STEPS = 4000.0f;
 
 void moveOmni(float x, float y, float w) {
@@ -355,15 +349,15 @@ void moveOmni(float x, float y, float w) {
   float target_speed_3 =
       0.5f * target_motor_x - 0.866025f * target_motor_y + target_motor_w;
 
-  // 2. 現在の実際の出力速度を保持しておく静的変数
+  // 現在の実際の出力速度を保持
   static float current_speed_1 = 0.0f;
   static float current_speed_2 = 0.0f;
   static float current_speed_3 = 0.0f;
 
-  // 3. 1回のループ(DT=10ms)で許可される最大速度変化量
+  // 1回のループ(DT=10ms)で許可される最大速度変化量
   float max_delta = MAX_ACCEL_STEPS * DT_SECONDS;
 
-  // 加速を制限するヘルパー関数（現在の速度から、最大変化量の範囲内で目標速度に近づける）
+  // 現在の速度から、最大変化量の範囲内で目標速度に近づける
   auto applyAccel = [](float current, float target, float delta) {
     if (target > current + delta)
       return current + delta;
@@ -372,27 +366,27 @@ void moveOmni(float x, float y, float w) {
     return target;
   };
 
-  // 4. スムージングされた速度を計算
+  // 速度を計算
   current_speed_1 = applyAccel(current_speed_1, target_speed_1, max_delta);
   current_speed_2 = applyAccel(current_speed_2, target_speed_2, max_delta);
   current_speed_3 = applyAccel(current_speed_3, target_speed_3, max_delta);
 
   current_speed_m1 = current_speed_1; // デバッグ用退避
 
-  // 5. タイマーへ出力
+  // タイマーへ出力
   setSingleMotorSpeed(MOTORS[0], current_speed_1);
   setSingleMotorSpeed(MOTORS[1], current_speed_2);
   setSingleMotorSpeed(MOTORS[2], current_speed_3);
 }
 } // namespace
 
-// --- 外部公開関数 (main.cppから呼ぶ) ---
+//  (main.cppから呼ぶ)
 
 void App_Init(void) {
-  // 1. センサー用ADCのDMAスタート (Circularモードなので一回呼べばOK)
+  // センサー用ADCのDMAスタート
   HAL_ADC_Start_DMA(&hadc1, (uint32_t *)adc_buffer, SENSOR_COUNT);
 
-  // 2. モーター用タイマーのPWM出力スタート
+  // モーター用タイマーのPWM出力開始
   HAL_TIM_PWM_Start(MOTORS[0].htim, MOTORS[0].channel);
   HAL_TIM_PWM_Start(MOTORS[1].htim, MOTORS[1].channel);
   HAL_TIM_PWM_Start(MOTORS[2].htim, MOTORS[2].channel);
@@ -401,7 +395,7 @@ void App_Init(void) {
 
   SerialPrint("Press START BUTTON to RUN.\r\n");
 
-  // スタートボタン待ち (CubeMX側でプルアップに設定されている前提)
+  // スタートボタン待ち GND と D2をつないで抜いたらスタート
   while (HAL_GPIO_ReadPin(START_BUTTON_GPIO_Port, START_BUTTON_Pin) ==
          GPIO_PIN_SET) {
     HAL_Delay(10);
@@ -433,11 +427,11 @@ void App_Loop(void) {
     last_control_ms += 10;
   }
   if (now_ms - last_serial_ms >= 500) {
-    // ★ センサー6個の生値を一括出力
+    // センサー6個の生値を一括出力
     SerialPrint("Sensors: %4d, %4d, %4d, %4d, %4d, %4d\r\n", adc_buffer[0],
                 adc_buffer[1], adc_buffer[2], adc_buffer[3], adc_buffer[4],
                 adc_buffer[5]);
-    // ロボットが「アクティブ(黒線上)」と判定したセンサーのインデックスを確認する
+    // ロボットがアクティブ（ライン上）と判定したセンサーのインデックスを確認
     int active_sensor_indices[SENSOR_COUNT];
     int active_count = readActiveSensors(active_sensor_indices);
 
@@ -456,8 +450,6 @@ void App_Loop(void) {
                 states[1], states[2], states[3], states[4], states[5],
                 active_count, output.force_left);
 
-    // last_serial_ms = now_ms;
-
     last_serial_ms = now_ms;
   }
 
@@ -467,27 +459,3 @@ void App_Loop(void) {
     last_serial_ms = now_ms;
   }
 }
-
-// void App_Loop(void) {
-//   uint32_t now_ms = HAL_GetTick();
-
-//   // 10ms周期の制御ループ
-//   if (now_ms - last_control_ms >= 10) {
-//     // ★ センサー処理とPIDをすべてコメントアウト・無視する！
-//     // int active_sensor_indices[SENSOR_COUNT];
-//     // int active_count = readActiveSensors(active_sensor_indices);
-//     // ControllerOutput output = robot.update(active_sensor_indices,
-//     // active_count, DT_SECONDS);
-
-//     // ==========================================
-//     // 【テスト1】機体を前進（X方向プラス）させてみる
-//     // ロボットが「正面」に向かってまっすぐ進めば、配置とDIRは完璧です。
-//     // ==========================================
-//     moveOmni(100.0f, 100.0f, 0.0f); // X=20, Y=0, 旋回=0
-
-//     // ※テスト1が成功したら、次はここを(0.0f, 20.0f,
-//     // 0.0f)に変えて横移動(Y方向)をテストします。
-
-//     last_control_ms += 10;
-//   }
-// }
