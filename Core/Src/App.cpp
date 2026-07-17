@@ -69,7 +69,7 @@ const float MIN_SPEED = 10.0f;
 
 const float KP = 0.9f;
 const float KI = 0.17f;
-const float KD = 0.0f;
+const float KD = 0.1f;
 const float I_THRESHOLD = 0.0f;
 
 const float SPEED_KP = 0.05f;
