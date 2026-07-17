@@ -67,9 +67,9 @@ const float MOTOR_ROTATION_SCALE = WHEEL_DISTANCE * MOTOR_LINEAR_SCALE;
 const float MAX_SPEED = 120.0f;
 const float MIN_SPEED = 10.0f;
 
-const float KP = 0.9f;
+const float KP = 0.8f;
 const float KI = 0.17f;
-const float KD = 0.1f;
+const float KD = 0.05f;
 const float I_THRESHOLD = 0.0f;
 
 const float SPEED_KP = 0.05f;
