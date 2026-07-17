@@ -29,5 +29,18 @@
                 "editor.defaultFormatter": "STMicroelectronics.stm32cube-ide-clangd",
                 "editor.tabSize": 2,
                 "editor.insertSpaces": true,
-        }
+        },
+        "C_Cpp.files.exclude": {
+                "**/.vscode": true,
+                "**/VSARM": true,
+                "**/build": true,
+                "**/Debug": true,
+                "**/Release": true
+        },
+        "search.exclude": {
+                "**/build": true,
+                "**/Debug": true
+        },
+        "C_Cpp.intelliSenseEngine": "disabled",
+        "cmake.exportCompileCommandsFile": true
 }
